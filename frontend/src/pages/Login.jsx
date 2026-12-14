@@ -1,7 +1,6 @@
-
 import { useState } from "react";
-import axios from "axios";
 import { useNavigate, Link } from "react-router-dom";
+import api, { clearAuth, getUploadUrl, notifyAuthChange } from "../services/api";
 import "../assets/css/Login.css";
 
 const ROLES = ["student", "faculty", "admin"];
@@ -10,53 +9,66 @@ function Login() {
   const navigate = useNavigate();
   const [role, setRole] = useState("student");
   const [formData, setFormData] = useState({ email: "", password: "", name: "" });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
+  const handleChange = (e) => {
+    setFormData({ ...formData, [e.target.name]: e.target.value });
+    setError("");
+  };
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError("");
+
     try {
       let res;
-
       if (role === "admin") {
-        res = await axios.post("http://localhost:5000/api/auth/admin/login", {
+        res = await api.post("/auth/admin/login", {
           name: formData.name,
           password: formData.password,
         });
       } else if (role === "student") {
-        res = await axios.post("http://localhost:5000/api/auth/student/login", {
+        res = await api.post("/auth/student/login", {
           email: formData.email,
           password: formData.password,
         });
       } else {
-        res = await axios.post("http://localhost:5000/api/auth/faculty/login", {
+        res = await api.post("/auth/faculty/login", {
           email: formData.email,
           password: formData.password,
         });
       }
 
       const data = res.data;
+      clearAuth();
 
-      // Save to localStorage
-      localStorage.setItem("token",    data.token);
-      localStorage.setItem("role",     data.role || role);
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("role", data.role || role);
       localStorage.setItem("userName", data.name || "");
+      if (data.id) localStorage.setItem("userId", String(data.id));
+      if (data.email) localStorage.setItem("userEmail", data.email);
 
-      // Profile pic — save full URL
       if (data.profile_pic) {
-        localStorage.setItem("profilePic",
-          `http://localhost:5000/uploads/${data.profile_pic}`
-        );
+        localStorage.setItem("profilePic", getUploadUrl(data.profile_pic));
       }
 
-      alert("Login Successful ✅");
-      navigate("/");
-      window.location.reload();
+      notifyAuthChange();
 
+      const userRole = data.role || role;
+      if (userRole === "admin") {
+        navigate("/admin/manage-events");
+      } else if (userRole === "faculty") {
+        navigate("/faculty/my-events");
+      } else {
+        navigate("/student/registered");
+      }
     } catch (err) {
-      console.error(err.response?.data || err);
-      const msg = err.response?.data?.message || "Login Failed";
-      alert("Login Failed ❌\n" + msg);
+      const msg = err.response?.data?.message || "Login failed. Please check your credentials.";
+      setError(msg);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -65,7 +77,7 @@ function Login() {
       <div className="login-card">
         <div className="auth-logo">
           <div className="auth-logo-icon">
-            <img src="mits_logo.png" alt="logo" />
+            <img src="/mits_logo.png" alt="logo" />
           </div>
         </div>
 
@@ -75,41 +87,80 @@ function Login() {
         {/* ROLE TABS */}
         <div className="role-tabs">
           {ROLES.map((r) => (
-            <button key={r} type="button"
+            <button
+              key={r}
+              type="button"
               className={`role-tab ${role === r ? "active" : ""}`}
-              onClick={() => setRole(r)}>
+              onClick={() => { setRole(r); setError(""); }}
+            >
               {r.charAt(0).toUpperCase() + r.slice(1)}
             </button>
           ))}
         </div>
 
+        {error && (
+          <div
+            style={{
+              background: "#fee2e2",
+              color: "#dc2626",
+              border: "1px solid #fca5a5",
+              borderRadius: 10,
+              padding: "10px 14px",
+              fontSize: "0.86rem",
+              marginBottom: 16,
+            }}
+          >
+            {error}
+          </div>
+        )}
+
         <form onSubmit={handleLogin}>
-          {/* NAME (admin) or EMAIL (student/faculty) */}
           {role === "admin" ? (
             <div className="field-group">
               <label className="field-label">Admin Name</label>
-              <input className="field-input" type="text" name="name"
-                placeholder="Admin Name" required onChange={handleChange} />
+              <input
+                className="field-input"
+                type="text"
+                name="name"
+                value={formData.name}
+                placeholder="Admin Name"
+                required
+                onChange={handleChange}
+              />
             </div>
           ) : (
             <div className="field-group">
               <label className="field-label">Email</label>
-              <input className="field-input" type="email" name="email"
-                placeholder="john.doe@college.edu" required onChange={handleChange} />
+              <input
+                className="field-input"
+                type="email"
+                name="email"
+                value={formData.email}
+                placeholder="john.doe@college.edu"
+                required
+                onChange={handleChange}
+              />
             </div>
           )}
 
-          {/* PASSWORD */}
           <div className="field-group">
             <div className="field-row">
               <span className="field-label">Password</span>
-              <button type="button" className="forgot-link">Forgot password?</button>
             </div>
-            <input className="field-input" type="password" name="password"
-              placeholder="••••••••" required onChange={handleChange} />
+            <input
+              className="field-input"
+              type="password"
+              name="password"
+              value={formData.password}
+              placeholder="••••••••"
+              required
+              onChange={handleChange}
+            />
           </div>
 
-          <button type="submit" className="btn-submit">Sign In</button>
+          <button type="submit" className="btn-submit" disabled={loading}>
+            {loading ? "Signing In..." : "Sign In"}
+          </button>
         </form>
 
         <p className="auth-footer">
@@ -121,4 +172,3 @@ function Login() {
 }
 
 export default Login;
-

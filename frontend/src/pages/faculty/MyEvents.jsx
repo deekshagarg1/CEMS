@@ -1,40 +1,119 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate, useLocation } from "react-router-dom";
+import api, { getToken, getRole, getUploadUrl, isPastEvent } from "../../services/api";
 import "../../assets/css/pages.css";
 
-const getToken = () => localStorage.getItem("token");
-const getRole  = () => localStorage.getItem("role");
-const authHeaders = () => ({ headers: { Authorization: `Bearer ${getToken()}` } });
-
-const formatDate = (d) => d ? new Date(d).toLocaleDateString("en-IN", {
-  day: "2-digit", month: "short", year: "numeric"
-}) : "TBD";
+const formatDate = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "TBD";
 
 const CATEGORY_COLORS = {
-  Workshop:    { bg: "#dbeafe", color: "#1d4ed8" },
-  Cultural:    { bg: "#fce7f3", color: "#9d174d" },
+  Workshop: { bg: "#dbeafe", color: "#1d4ed8" },
+  Cultural: { bg: "#fce7f3", color: "#9d174d" },
   Competition: { bg: "#dcfce7", color: "#15803d" },
-  Career:      { bg: "#ffedd5", color: "#c2410c" },
-  Seminar:     { bg: "#f3e8ff", color: "#7e22ce" },
-  Other:       { bg: "#f1f5f9", color: "#475569" },
+  Career: { bg: "#ffedd5", color: "#c2410c" },
+  Seminar: { bg: "#f3e8ff", color: "#7e22ce" },
+  Other: { bg: "#f1f5f9", color: "#475569" },
 };
+
+// ===== REGISTRATIONS MODAL =====
+function EventRegistrationsModal({ event, onClose }) {
+  const [regs, setRegs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    api
+      .get(`/events/${event.event_id}/registrations`)
+      .then((res) => setRegs(res.data))
+      .catch((err) => setError(err.response?.data?.message || "Failed to load registrations"))
+      .finally(() => setLoading(false));
+  }, [event.event_id]);
+
+  return (
+    <div className="modal-overlay" onClick={onClose}>
+      <div className="modal-card" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
+        <button className="modal-close" onClick={onClose}>✕</button>
+        <div style={{ padding: "28px" }}>
+          <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.2rem", fontWeight: 700, marginBottom: 4, color: "var(--text-primary)" }}>
+            Registered Students
+          </h2>
+          <p style={{ fontSize: "0.86rem", color: "var(--text-muted)", marginBottom: 20 }}>
+            {event.title} · {regs.length} registered
+          </p>
+
+          {loading ? (
+            <div style={{ display: "flex", justifyContent: "center", padding: 32 }}>
+              <div className="spinner" />
+            </div>
+          ) : error ? (
+            <div className="alert alert-error">{error}</div>
+          ) : regs.length === 0 ? (
+            <div className="empty-state" style={{ padding: "36px 16px" }}>
+              <h3>No registrations yet</h3>
+              <p>Students who register for this event will appear here.</p>
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {regs.map((r) => (
+                <div
+                  key={r.registration_id}
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    background: "var(--bg)",
+                    border: "1.5px solid var(--border)",
+                    borderRadius: 10,
+                    padding: "12px 16px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontFamily: "var(--font-display)", fontWeight: 600, color: "var(--text-primary)", fontSize: "0.92rem" }}>
+                      {r.student_name}
+                    </div>
+                    <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 2 }}>
+                      {r.student_email} · {r.enrollment_no}
+                    </div>
+                  </div>
+                  <div style={{ textAlign: "right" }}>
+                    <span className="badge badge-blue">
+                      {r.course} · Sem {r.semester}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <style>{modalStyles}</style>
+    </div>
+  );
+}
 
 // ===== EDIT MODAL =====
 function EditModal({ event, onClose, onUpdated }) {
   const [form, setForm] = useState({
-    title:       event.title       || "",
+    title: event.title || "",
     description: event.description || "",
-    category:    event.category    || "Workshop",
-    event_date:  event.event_date  ? event.event_date.split("T")[0] : "",
-    location:    event.location    || "",
+    category: event.category || "Workshop",
+    event_date: event.event_date ? String(event.event_date).split("T")[0] : "",
+    location: event.location || "",
   });
-  const [newImage, setNewImage]       = useState(null);
+  const [newImage, setNewImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(
-    event.image ? `http://localhost:5000/uploads/${event.image}` : null
+    event.image ? getUploadUrl(event.image) : null
   );
   const [loading, setLoading] = useState(false);
-  const [alert, setAlert]     = useState(null);
+  const [alert, setAlert] = useState(null);
 
   const CATEGORIES = ["Workshop", "Cultural", "Competition", "Career", "Seminar", "Other"];
 
@@ -43,7 +122,10 @@ function EditModal({ event, onClose, onUpdated }) {
   const handleImage = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { setAlert({ type:"error", msg:"Max 5MB" }); return; }
+    if (file.size > 5 * 1024 * 1024) {
+      setAlert({ type: "error", msg: "Max 5MB" });
+      return;
+    }
     setNewImage(file);
     const reader = new FileReader();
     reader.onloadend = () => setImagePreview(reader.result);
@@ -59,13 +141,14 @@ function EditModal({ event, onClose, onUpdated }) {
       Object.entries(form).forEach(([k, v]) => formData.append(k, v));
       if (newImage) formData.append("image", newImage);
 
-      await axios.put(
-        `http://localhost:5000/api/events/update/${event.event_id}`,
-        formData,
-        { headers: { Authorization: `Bearer ${getToken()}`, "Content-Type": "multipart/form-data" } }
-      );
+      await api.put(`/events/update/${event.event_id}`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
       setAlert({ type: "success", msg: "Event updated ✅" });
-      setTimeout(() => { onUpdated(); onClose(); }, 1000);
+      setTimeout(() => {
+        onUpdated();
+        onClose();
+      }, 800);
     } catch (err) {
       setAlert({ type: "error", msg: err.response?.data?.message || "Update failed" });
     } finally {
@@ -75,79 +158,83 @@ function EditModal({ event, onClose, onUpdated }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 560 }} onClick={e => e.stopPropagation()}>
+      <div className="modal-card" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose}>✕</button>
         <div style={{ padding: "32px 28px" }}>
-          <h2 style={{ fontFamily:"var(--font-display)", fontSize:"1.3rem", fontWeight:700, marginBottom:22, color:"var(--text-primary)" }}>
+          <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.3rem", fontWeight: 700, marginBottom: 22, color: "var(--text-primary)" }}>
             Edit Event
           </h2>
 
-          {alert && <div className={`alert alert-${alert.type}`} style={{ marginBottom:16 }}>{alert.msg}</div>}
+          {alert && <div className={`alert alert-${alert.type}`} style={{ marginBottom: 16 }}>{alert.msg}</div>}
 
           <form onSubmit={handleSubmit}>
-            {/* Image */}
-            <div style={{ marginBottom:16 }}>
+            <div style={{ marginBottom: 16 }}>
               <label className="field-label">Banner Image</label>
               {imagePreview ? (
                 <div className="edit-img-preview">
                   <img src={imagePreview} alt="preview" />
                   <label className="edit-img-change-btn">
-                    <input type="file" accept="image/*" onChange={handleImage} style={{ display:"none" }} />
+                    <input type="file" accept="image/*" onChange={handleImage} style={{ display: "none" }} />
                     ✎ Change Image
                   </label>
                 </div>
               ) : (
                 <label className="edit-img-upload">
-                  <input type="file" accept="image/*" onChange={handleImage} style={{ display:"none" }} />
+                  <input type="file" accept="image/*" onChange={handleImage} style={{ display: "none" }} />
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                    <rect x="3" y="3" width="18" height="18" rx="3"/>
-                    <circle cx="8.5" cy="8.5" r="1.5"/>
-                    <path d="M21 15l-5-5L5 21"/>
+                    <rect x="3" y="3" width="18" height="18" rx="3" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <path d="M21 15l-5-5L5 21" />
                   </svg>
                   Click to upload image
                 </label>
               )}
             </div>
 
-            {/* Title */}
-            <div style={{ marginBottom:14 }}>
+            <div style={{ marginBottom: 14 }}>
               <label className="field-label">Title *</label>
               <input className="field-input" name="title" value={form.title} onChange={handleChange} required />
             </div>
 
-            {/* Category + Date */}
-            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14, marginBottom:14 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 14 }}>
               <div>
                 <label className="field-label">Category</label>
-                <div style={{ position:"relative" }}>
+                <div style={{ position: "relative" }}>
                   <select className="field-select" name="category" value={form.category} onChange={handleChange}>
-                    {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                    {CATEGORIES.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
                   </select>
-                  <svg style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", pointerEvents:"none", color:"var(--text-muted)" }}
-                    width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                    <path d="M6 9l6 6 6-6"/>
+                  <svg
+                    style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "var(--text-muted)" }}
+                    width="13"
+                    height="13"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.5"
+                  >
+                    <path d="M6 9l6 6 6-6" />
                   </svg>
                 </div>
               </div>
               <div>
-                <label className="field-label">Date</label>
-                <input className="field-input" type="date" name="event_date" value={form.event_date} onChange={handleChange} />
+                <label className="field-label">Date *</label>
+                <input className="field-input" type="date" name="event_date" value={form.event_date} onChange={handleChange} required />
               </div>
             </div>
 
-            {/* Location */}
-            <div style={{ marginBottom:14 }}>
+            <div style={{ marginBottom: 14 }}>
               <label className="field-label">Location</label>
               <input className="field-input" name="location" placeholder="Room / Auditorium" value={form.location} onChange={handleChange} />
             </div>
 
-            {/* Description */}
-            <div style={{ marginBottom:20 }}>
+            <div style={{ marginBottom: 20 }}>
               <label className="field-label">Description *</label>
-              <textarea className="field-textarea" name="description" value={form.description} onChange={handleChange} required style={{ minHeight:90 }} />
+              <textarea className="field-textarea" name="description" value={form.description} onChange={handleChange} required style={{ minHeight: 90 }} />
             </div>
 
-            <div style={{ display:"flex", gap:10, justifyContent:"flex-end" }}>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
               <button type="submit" className="btn-primary" disabled={loading}>
                 {loading ? "Saving..." : "Save Changes"}
@@ -163,35 +250,39 @@ function EditModal({ event, onClose, onUpdated }) {
 }
 
 // ===== EVENT CARD =====
-function MyEventCard({ event, onEdit, onDelete, index }) {
+function MyEventCard({ event, onEdit, onDelete, onViewRegs, index }) {
   const catStyle = CATEGORY_COLORS[event.category] || CATEGORY_COLORS.Other;
-  const isPast   = new Date(event.event_date) < new Date();
+  const isPast = isPastEvent(event.event_date);
   const navigate = useNavigate();
 
   return (
     <div className="my-event-card" style={{ animationDelay: `${index * 0.07}s` }}>
-      {/* Image */}
       <div className="my-event-img" onClick={() => navigate(`/events/${event.event_id}`)}>
         {event.image ? (
-          <img src={`http://localhost:5000/uploads/${event.image}`} alt={event.title} />
+          <img src={getUploadUrl(event.image)} alt={event.title} />
         ) : (
           <div className="my-event-img-placeholder">
             <span>{event.title?.charAt(0)}</span>
           </div>
         )}
-        <span className="my-event-status-badge" style={{ background: isPast ? "#6b728022" : "#16a34a22", color: isPast ? "#6b7280" : "#16a34a" }}>
+        <span
+          className="my-event-status-badge"
+          style={{ background: isPast ? "#6b728022" : "#16a34a22", color: isPast ? "#6b7280" : "#16a34a" }}
+        >
           {isPast ? "Completed" : "● Live"}
         </span>
       </div>
 
-      {/* Body */}
       <div className="my-event-body">
-        <div className="my-event-tags">
+        <div className="my-event-tags" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           {event.category && (
-            <span style={{ background: catStyle.bg, color: catStyle.color, padding:"3px 10px", borderRadius:20, fontSize:"0.75rem", fontWeight:700 }}>
+            <span style={{ background: catStyle.bg, color: catStyle.color, padding: "3px 10px", borderRadius: 20, fontSize: "0.75rem", fontWeight: 700 }}>
               {event.category}
             </span>
           )}
+          <span style={{ fontSize: "0.75rem", color: "var(--text-muted)", fontWeight: 600 }}>
+            {event.registration_count ?? 0} registered
+          </span>
         </div>
 
         <h3 className="my-event-title" onClick={() => navigate(`/events/${event.event_id}`)}>
@@ -205,32 +296,36 @@ function MyEventCard({ event, onEdit, onDelete, index }) {
         <div className="my-event-meta">
           <span>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
             </svg>
             {formatDate(event.event_date)}
           </span>
           {event.location && (
             <span>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/>
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z" />
+                <circle cx="12" cy="9" r="2.5" />
               </svg>
               {event.location}
             </span>
           )}
         </div>
 
-        {/* Actions */}
         <div className="my-event-actions">
+          <button className="btn-edit" onClick={() => onViewRegs(event)}>
+            Registrations
+          </button>
           <button className="btn-edit" onClick={() => onEdit(event)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+              <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+              <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
             </svg>
             Edit
           </button>
           <button className="btn-danger" onClick={() => onDelete(event.event_id)}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M3 6h18M19 6l-1 14H6L5 6M10 11v6M14 11v6M9 6V4h6v2"/>
+              <path d="M3 6h18M19 6l-1 14H6L5 6M10 11v6M14 11v6M9 6V4h6v2" />
             </svg>
             Delete
           </button>
@@ -242,52 +337,62 @@ function MyEventCard({ event, onEdit, onDelete, index }) {
 
 // ===== MAIN PAGE =====
 function MyEvents() {
-  const navigate  = useNavigate();
-  const role      = getRole();
-  const [events, setEvents]       = useState([]);
-  const [loading, setLoading]     = useState(true);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const role = getRole();
+  const [events, setEvents] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [editEvent, setEditEvent] = useState(null);
-  const [alert, setAlert]         = useState(null);
-  const [search, setSearch]       = useState("");
+  const [viewRegsEvent, setViewRegsEvent] = useState(null);
+  const [alert, setAlert] = useState(null);
+  const [search, setSearch] = useState("");
 
-  const fetchMyEvents = async () => {
+  const fetchMyEvents = useCallback(async () => {
     try {
-      const res = await axios.get("http://localhost:5000/api/events/my-events", authHeaders());
+      const res = await api.get("/events/my-events");
       setEvents(res.data);
+      const editId = location.state?.editEventId;
+      if (editId) {
+        const target = res.data.find((ev) => ev.event_id === editId);
+        if (target) setEditEvent(target);
+      }
     } catch (err) {
-      setAlert({ type:"error", msg: err.response?.data?.message || "Failed to load events" });
+      setAlert({ type: "error", msg: err.response?.data?.message || "Failed to load events" });
     } finally {
       setLoading(false);
     }
-  };
+  }, [location.state]);
 
   useEffect(() => {
-    if (!getToken() || role !== "faculty") { navigate("/login"); return; }
+    if (!getToken() || role !== "faculty") {
+      navigate("/login");
+      return;
+    }
     fetchMyEvents();
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [fetchMyEvents, navigate, role]);
 
   const handleDelete = async (event_id) => {
     if (!window.confirm("Are you sure you want to delete this event?")) return;
     try {
-      await axios.delete(`http://localhost:5000/api/events/delete/${event_id}`, authHeaders());
-      setAlert({ type:"success", msg:"Event deleted successfully" });
-      setEvents(prev => prev.filter(e => e.event_id !== event_id));
+      await api.delete(`/events/delete/${event_id}`);
+      setAlert({ type: "success", msg: "Event deleted successfully" });
+      setEvents((prev) => prev.filter((e) => e.event_id !== event_id));
     } catch (err) {
-      setAlert({ type:"error", msg: err.response?.data?.message || "Delete failed" });
+      setAlert({ type: "error", msg: err.response?.data?.message || "Delete failed" });
     }
   };
 
-  const filtered = events.filter(e =>
-    e.title?.toLowerCase().includes(search.toLowerCase()) ||
-    e.location?.toLowerCase().includes(search.toLowerCase())
+  const filtered = events.filter(
+    (e) =>
+      e.title?.toLowerCase().includes(search.toLowerCase()) ||
+      e.location?.toLowerCase().includes(search.toLowerCase())
   );
 
-  const upcoming = filtered.filter(e => new Date(e.event_date) >= new Date());
-  const past     = filtered.filter(e => new Date(e.event_date) <  new Date());
+  const upcoming = filtered.filter((e) => !isPastEvent(e.event_date));
+  const past = filtered.filter((e) => isPastEvent(e.event_date));
 
   return (
     <div className="page-wrapper">
-      {/* HEADER */}
       <div className="myev-header">
         <div>
           <h1 className="page-title">My Events</h1>
@@ -298,15 +403,18 @@ function MyEvents() {
         </button>
       </div>
 
-      {/* ALERT */}
       {alert && (
-        <div className={`alert alert-${alert.type}`}>
+        <div className={`alert alert-${alert.type}`} style={{ display: "flex", alignItems: "center" }}>
           {alert.msg}
-          <button onClick={() => setAlert(null)} style={{ marginLeft:"auto", background:"none", border:"none", cursor:"pointer", color:"inherit", fontSize:"1rem" }}>✕</button>
+          <button
+            onClick={() => setAlert(null)}
+            style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer", color: "inherit", fontSize: "1rem" }}
+          >
+            ✕
+          </button>
         </div>
       )}
 
-      {/* STATS */}
       {!loading && (
         <div className="stats-row">
           <div className="stat-card">
@@ -315,50 +423,57 @@ function MyEvents() {
           </div>
           <div className="stat-card">
             <span className="stat-label">Upcoming</span>
-            <span className="stat-value" style={{ color:"var(--blue)" }}>
-              {events.filter(e => new Date(e.event_date) >= new Date()).length}
+            <span className="stat-value" style={{ color: "var(--blue)" }}>
+              {events.filter((e) => !isPastEvent(e.event_date)).length}
             </span>
           </div>
           <div className="stat-card">
             <span className="stat-label">Completed</span>
-            <span className="stat-value" style={{ color:"#16a34a" }}>
-              {events.filter(e => new Date(e.event_date) < new Date()).length}
+            <span className="stat-value" style={{ color: "#16a34a" }}>
+              {events.filter((e) => isPastEvent(e.event_date)).length}
             </span>
           </div>
         </div>
       )}
 
-      {/* SEARCH */}
       {!loading && events.length > 0 && (
         <div className="myev-search">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
           </svg>
           <input
             type="text"
             placeholder="Search your events..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
           />
-          {search && <button onClick={() => setSearch("")} style={{ background:"none", border:"none", cursor:"pointer", color:"var(--text-muted)" }}>✕</button>}
+          {search && (
+            <button onClick={() => setSearch("")} style={{ background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)" }}>
+              ✕
+            </button>
+          )}
         </div>
       )}
 
-      {/* CONTENT */}
       {loading ? (
         <div className="content-card">
-          <div className="loading-state"><div className="spinner" /><p>Loading your events...</p></div>
+          <div className="loading-state">
+            <div className="spinner" />
+            <p>Loading your events...</p>
+          </div>
         </div>
       ) : events.length === 0 ? (
         <div className="content-card">
           <div className="empty-state">
             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>
-              <path d="M8 14h8M8 18h5"/>
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+              <path d="M8 14h8M8 18h5" />
             </svg>
             <h3>No events yet</h3>
             <p>Create your first event to get started</p>
-            <button className="btn-primary" style={{ marginTop:8 }} onClick={() => navigate("/faculty/create-event")}>
+            <button className="btn-primary" style={{ marginTop: 8 }} onClick={() => navigate("/faculty/create-event")}>
               + Create Event
             </button>
           </div>
@@ -380,21 +495,35 @@ function MyEvents() {
               </div>
               <div className="myev-grid">
                 {upcoming.map((e, i) => (
-                  <MyEventCard key={e.event_id} event={e} index={i} onEdit={setEditEvent} onDelete={handleDelete} />
+                  <MyEventCard
+                    key={e.event_id}
+                    event={e}
+                    index={i}
+                    onEdit={setEditEvent}
+                    onDelete={handleDelete}
+                    onViewRegs={setViewRegsEvent}
+                  />
                 ))}
               </div>
             </div>
           )}
 
           {past.length > 0 && (
-            <div className="myev-section" style={{ marginTop:36 }}>
+            <div className="myev-section" style={{ marginTop: 36 }}>
               <div className="myev-section-header">
                 <span className="myev-section-title">Past Events</span>
                 <span className="badge badge-gray">{past.length}</span>
               </div>
               <div className="myev-grid">
                 {past.map((e, i) => (
-                  <MyEventCard key={e.event_id} event={e} index={i} onEdit={setEditEvent} onDelete={handleDelete} />
+                  <MyEventCard
+                    key={e.event_id}
+                    event={e}
+                    index={i}
+                    onEdit={setEditEvent}
+                    onDelete={handleDelete}
+                    onViewRegs={setViewRegsEvent}
+                  />
                 ))}
               </div>
             </div>
@@ -402,13 +531,11 @@ function MyEvents() {
         </>
       )}
 
-      {/* EDIT MODAL */}
       {editEvent && (
-        <EditModal
-          event={editEvent}
-          onClose={() => setEditEvent(null)}
-          onUpdated={fetchMyEvents}
-        />
+        <EditModal event={editEvent} onClose={() => setEditEvent(null)} onUpdated={fetchMyEvents} />
+      )}
+      {viewRegsEvent && (
+        <EventRegistrationsModal event={viewRegsEvent} onClose={() => setViewRegsEvent(null)} />
       )}
 
       <style>{myEventsStyles}</style>
@@ -484,13 +611,13 @@ const myEventsStyles = `
   font-size: 0.82rem; color: var(--text-muted); margin-bottom: 14px;
 }
 .my-event-meta span { display: flex; align-items: center; gap: 6px; }
-.my-event-actions { display: flex; gap: 8px; }
+.my-event-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn-edit {
   flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
   background: var(--bg); border: 1.5px solid var(--border);
   color: var(--text-primary); font-family: var(--font-body);
-  font-size: 0.87rem; font-weight: 600;
-  padding: 9px; border-radius: 9px; cursor: pointer;
+  font-size: 0.84rem; font-weight: 600;
+  padding: 9px 10px; border-radius: 9px; cursor: pointer;
   transition: all var(--tr);
 }
 .btn-edit:hover { border-color: var(--blue); color: var(--blue); background: var(--surface); }

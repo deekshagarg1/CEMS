@@ -1,5 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import "./About.css";
+import deekshaImg from "./deeksha1.jpeg";
+import pulkitImg from "./pulkit1.jpeg";
+import jadonImg from "./jadonSir.png";
 
 function About() {
   const navigate = useNavigate();
@@ -8,7 +11,7 @@ function About() {
     {
       name: "Deeksha Garg",
       role: "MCA, I Year",
-      initials: <img className="abt_img" src="src\pages\deeksha1.jpeg" alt="deeksha" />,
+      initials: <img className="abt_img" src={deekshaImg} alt="deeksha" />,
       color: "#2563eb",
       linkedin: "https://www.linkedin.com/in/deeksha-garg-abab80284",
       github: "https://github.com/deekshagarg1",
@@ -17,7 +20,7 @@ function About() {
     {
       name: "Pulkit Mishra",
       role: "MCA, I Year",
-      initials: <img className="abt_img" src="src\pages\pulkit1.jpeg" alt="pulkit" />,
+      initials: <img className="abt_img" src={pulkitImg} alt="pulkit" />,
       color: "#7c3aed",
       linkedin: "https://www.linkedin.com/in/pulkit-mishra-97a38132b",
       github: "https://github.com/pulkit100",
@@ -92,7 +95,7 @@ function About() {
             <h3 className="guidance-heading">Built under the guidance of</h3>
             <div className="guidance-card">
               <div className="guide-avatar guide-avatar-main">
-                <span><img className="abt_img" src="src\pages\jadonSir.png" alt="rs" /></span>
+                <span><img className="abt_img" src={jadonImg} alt="rs" /></span>
                 <div className="guide-ring"/>
               </div>
               <div className="guide-info">

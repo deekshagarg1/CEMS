@@ -1,6 +1,7 @@
 import "../assets/css/Footer.css";
 import React from "react";
 import { Link } from "react-router-dom";
+
 function Footer() {
   return (
     <div className="footer-main">
@@ -9,7 +10,7 @@ function Footer() {
         <div className="footer-top-right">
           <div className="f-logo">
             <div className="f-logo-icon">
-             <img src="mits_logo.png" alt="logo"/>
+              <img src="/mits_logo.png" alt="logo" />
             </div>
             <h3>CEMS</h3>
           </div>
@@ -35,9 +36,9 @@ function Footer() {
         {/* SUPPORT */}
         <div className="f-l">
           <strong>Support</strong>
-          <Link to="/help">Help Center</Link>
-          <Link to="/privacy">Privacy Policy</Link>
-          <Link to="/terms">Terms of Service</Link>
+          <Link to="/contact">Help Center</Link>
+          <Link to="/about">About Platform</Link>
+          <Link to="/events">Upcoming Events</Link>
         </div>
       </div>
 

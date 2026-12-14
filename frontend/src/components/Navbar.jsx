@@ -1,26 +1,31 @@
 import React, { useState, useEffect } from "react";
 import "../assets/css/Navbar.css";
 import { Link, useNavigate } from "react-router-dom";
+import { clearAuth, getToken, getRole, getUserName, notifyAuthChange } from "../services/api";
+
 function Navbar() {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [role, setRole] = useState(null);
-  const [theme, setTheme] = useState("light");
-  const [profilePic, setProfilePic] = useState(null);
-  const [userName, setUserName] = useState("");
+  const [role, setRole] = useState(() => (getToken() ? getRole() : null));
+  const [theme, setTheme] = useState(() =>
+    localStorage.getItem("theme") === "dark" ? "dark" : "light"
+  );
+  const [profilePic, setProfilePic] = useState(() =>
+    getToken() ? localStorage.getItem("profilePic") || null : null
+  );
+  const [userName, setUserName] = useState(() =>
+    getToken() ? getUserName() : ""
+  );
 
-  // ===== CHECK LOGIN =====
+  // ===== SYNC AUTH STATE =====
   useEffect(() => {
     const checkAuth = () => {
-      const storedRole = localStorage.getItem("role");
-      const token = localStorage.getItem("token");
+      const token = getToken();
+      const storedRole = getRole();
       const pic = localStorage.getItem("profilePic");
-// ----------------------------------------------
-// img src mein directly use karo — already full URL hai
-{pic ? <img src={pic} alt="profile" /> : <span>{initials}</span>}
-// -----------------------------------------
-      const name = localStorage.getItem("userName");
-      if (token) {
+      const name = getUserName();
+
+      if (token && storedRole) {
         setRole(storedRole);
         setProfilePic(pic || null);
         setUserName(name || "");
@@ -30,66 +35,57 @@ function Navbar() {
         setUserName("");
       }
     };
+
     checkAuth();
     window.addEventListener("storage", checkAuth);
-    return () => window.removeEventListener("storage", checkAuth);
+    window.addEventListener("authChange", checkAuth);
+    return () => {
+      window.removeEventListener("storage", checkAuth);
+      window.removeEventListener("authChange", checkAuth);
+    };
   }, []);
 
-  // ===== LOAD SAVED THEME =====
+  // ===== SYNC THEME CLASS =====
   useEffect(() => {
-    const savedTheme = localStorage.getItem("theme");
-    if (savedTheme === "dark") {
+    if (theme === "dark") {
       document.body.classList.add("dark");
-      setTheme("dark");
+    } else {
+      document.body.classList.remove("dark");
     }
-  }, []);
+  }, [theme]);
 
   // ===== TOGGLE THEME =====
   const toggleTheme = () => {
-    if (theme === "light") {
-      document.body.classList.add("dark");
-      localStorage.setItem("theme", "dark");
-      setTheme("dark");
-    } else {
-      document.body.classList.remove("dark");
-      localStorage.setItem("theme", "light");
-      setTheme("light");
-    }
+    const next = theme === "light" ? "dark" : "light";
+    localStorage.setItem("theme", next);
+    setTheme(next);
   };
 
   // ===== LOGOUT =====
   const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("role");
-    localStorage.removeItem("profilePic");
-    localStorage.removeItem("userName");
+    clearAuth();
     setRole(null);
     setProfilePic(null);
     setUserName("");
+    setMenuOpen(false);
+    notifyAuthChange();
     navigate("/");
   };
 
   const isLoggedIn = !!role;
   const initials = userName ? userName.charAt(0).toUpperCase() : "U";
 
-  // Profile route based on role
-  const profileRoute =
-    role === "student" ? "/student/profile"
-    : role === "faculty" ? "/faculty/profile"
-    : "/admin/profile";
-
   return (
     <nav className="navbar">
       {/* BRAND */}
       <div className="nav-left" onClick={() => navigate("/")}>
         <div className="nav-logo-icon">
-         
-            <img src="mits_logo.png" alt="logo"/>
+          <img src="/mits_logo.png" alt="logo" />
         </div>
         <span>CEMS</span>
       </div>
 
-       {/* HAMBURGER  */}
+      {/* HAMBURGER */}
       <div className="menu-icon" onClick={() => setMenuOpen(!menuOpen)}>
         {menuOpen ? "✕" : "☰"}
       </div>
@@ -113,7 +109,7 @@ function Navbar() {
             <Link to="/admin/manage-students" onClick={() => setMenuOpen(false)}>Students</Link>
             <Link to="/admin/manage-faculty" onClick={() => setMenuOpen(false)}>Faculty</Link>
             <Link to="/admin/manage-events" onClick={() => setMenuOpen(false)}>Manage Events</Link>
-            {/* <Link to="/faculty/create-event" onClick={() => setMenuOpen(false)}>Create Event</Link> */}
+            <Link to="/admin/registrations" onClick={() => setMenuOpen(false)}>Registrations</Link>
           </>
         )}
 
@@ -141,11 +137,9 @@ function Navbar() {
           </div>
         ) : (
           <>
-            {/* PROFILE AVATAR */}
-            {/* <Link to={profileRoute} className="nav-profile" onClick={() => setMenuOpen(false)}> */}
-                   <Link to='/profile' className="nav-profile" onClick={() => setMenuOpen(false)}>
+            <Link to="/profile" className="nav-profile" onClick={() => setMenuOpen(false)}>
               {profilePic ? (
-                <img src={profilePic} alt="Profile" />
+                <img src={profilePic} alt="Profile" onError={(e) => { e.target.style.display = "none"; }} />
               ) : (
                 <div className="nav-avatar-placeholder">{initials}</div>
               )}

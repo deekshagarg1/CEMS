@@ -1,10 +1,11 @@
-
-const router         = require("express").Router();
-const auth           = require("../controllers/authController");
+const router = require("express").Router();
+const auth = require("../controllers/authController");
 const authMiddleware = require("../middleware/auth");
-const multer         = require("multer");
-const path           = require("path");
-const fs             = require("fs");
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
+
+const { requireRole } = authMiddleware;
 
 // Profile pics folder
 const profileDir = path.join(__dirname, "../uploads/profiles");
@@ -13,14 +14,14 @@ if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
 const profileUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, profileDir),
-    filename:    (req, file, cb) => {
+    filename: (req, file, cb) => {
       const ext = path.extname(file.originalname);
       cb(null, `profile_${Date.now()}${ext}`);
     },
   }),
   limits: { fileSize: 3 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    ["image/jpeg","image/jpg","image/png","image/webp"].includes(file.mimetype)
+    ["image/jpeg", "image/jpg", "image/png", "image/webp"].includes(file.mimetype)
       ? cb(null, true)
       : cb(new Error("Only images allowed"), false);
   },
@@ -28,17 +29,18 @@ const profileUpload = multer({
 
 // ===== STUDENT =====
 router.post("/student/register", profileUpload.single("profile_pic"), auth.studentRegister);
-router.post("/student/login",    auth.studentLogin);
-router.get ("/student/profile",  authMiddleware, auth.getStudentProfile);
-router.put ("/student/update",   authMiddleware, profileUpload.single("profile_pic"), auth.updateStudentProfile);
+router.post("/student/login", auth.studentLogin);
+router.get("/student/profile", authMiddleware, requireRole("student"), auth.getStudentProfile);
+router.put("/student/update", authMiddleware, requireRole("student"), profileUpload.single("profile_pic"), auth.updateStudentProfile);
 
 // ===== FACULTY =====
 router.post("/faculty/register", profileUpload.single("profile_pic"), auth.facultyRegister);
-router.post("/faculty/login",    auth.facultyLogin);
-router.get ("/faculty/profile",  authMiddleware, auth.getFacultyProfile);
-router.put ("/faculty/update",   authMiddleware, profileUpload.single("profile_pic"), auth.updateFacultyProfile);
+router.post("/faculty/login", auth.facultyLogin);
+router.get("/faculty/profile", authMiddleware, requireRole("faculty"), auth.getFacultyProfile);
+router.put("/faculty/update", authMiddleware, requireRole("faculty"), profileUpload.single("profile_pic"), auth.updateFacultyProfile);
 
 // ===== ADMIN =====
 router.post("/admin/login", auth.adminLogin);
+router.get("/admin/profile", authMiddleware, requireRole("admin"), auth.getAdminProfile);
 
 module.exports = router;

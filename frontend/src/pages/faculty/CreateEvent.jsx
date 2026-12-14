@@ -1,16 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import api, { getRole } from "../../services/api";
 import "../../assets/css/pages.css";
-
-const getToken = () => localStorage.getItem("token");
-const getRole  = () => localStorage.getItem("role");
-const authHeaders = () => ({
-  headers: {
-    Authorization: `Bearer ${getToken()}`,
-    "Content-Type": "multipart/form-data",
-  },
-});
 
 const CATEGORIES = ["Workshop", "Cultural", "Competition", "Career", "Seminar", "Other"];
 
@@ -19,10 +10,13 @@ function CreateEvent() {
   const role = getRole();
 
   const [form, setForm] = useState({
-    title: "", description: "", category: "Workshop",
-    event_date: "", location: "",
+    title: "",
+    description: "",
+    category: "Workshop",
+    event_date: "",
+    location: "",
   });
-  const [image, setImage] = useState([null]);
+  const [image, setImage] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [alert, setAlert] = useState(null);
@@ -32,7 +26,7 @@ function CreateEvent() {
       <div className="page-wrapper">
         <div className="empty-state">
           <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
           </svg>
           <h3>Access Denied</h3>
           <p>Only faculty can create events.</p>
@@ -61,7 +55,10 @@ function CreateEvent() {
     setAlert(null);
   };
 
-  const removeImage = () => { setImage(null); setImagePreview(null); };
+  const removeImage = () => {
+    setImage(null);
+    setImagePreview(null);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -69,16 +66,18 @@ function CreateEvent() {
     setAlert(null);
     try {
       const formData = new FormData();
-      formData.append("title",       form.title);
+      formData.append("title", form.title);
       formData.append("description", form.description);
-      formData.append("category",    form.category);
-      formData.append("event_date",  form.event_date);
-      formData.append("location",    form.location);
+      formData.append("category", form.category);
+      formData.append("event_date", form.event_date);
+      formData.append("location", form.location);
       if (image) formData.append("image", image);
 
-      await axios.post("http://localhost:5000/api/events/create", formData, authHeaders());
+      await api.post("/events/create", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
       setAlert({ type: "success", msg: "Event published successfully! ✅" });
-      setTimeout(() => navigate("/faculty/my-events"), 1500);
+      setTimeout(() => navigate("/faculty/my-events"), 1200);
     } catch (err) {
       setAlert({
         type: "error",
@@ -93,7 +92,7 @@ function CreateEvent() {
     <div className="page-wrapper">
       <button className="back-btn" onClick={() => navigate("/faculty/my-events")}>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-          <path d="M19 12H5M12 5l-7 7 7 7"/>
+          <path d="M19 12H5M12 5l-7 7 7 7" />
         </svg>
         Back to My Events
       </button>
@@ -108,20 +107,19 @@ function CreateEvent() {
       <div className="content-card">
         <form onSubmit={handleSubmit} className="form-body">
           <div className="form-grid">
-
-            {/* ===== IMAGE UPLOAD ===== */}
+            {/* IMAGE UPLOAD */}
             <div className="field-group form-full">
               <label className="field-label">Event Banner Image</label>
 
               {!imagePreview ? (
                 <label className="image-upload-area">
-                  <input type="file" accept="image/*" onChange={handleImage} style={{ display:"none" }} />
+                  <input type="file" accept="image/*" onChange={handleImage} style={{ display: "none" }} />
                   <div className="image-upload-content">
                     <div className="image-upload-icon">
                       <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-                        <rect x="3" y="3" width="18" height="18" rx="3"/>
-                        <circle cx="8.5" cy="8.5" r="1.5"/>
-                        <path d="M21 15l-5-5L5 21"/>
+                        <rect x="3" y="3" width="18" height="18" rx="3" />
+                        <circle cx="8.5" cy="8.5" r="1.5" />
+                        <path d="M21 15l-5-5L5 21" />
                       </svg>
                     </div>
                     <p className="image-upload-title">Click to upload event banner</p>
@@ -133,7 +131,7 @@ function CreateEvent() {
                   <img src={imagePreview} alt="preview" className="image-preview-img" />
                   <div className="image-preview-overlay">
                     <label className="image-change-btn">
-                      <input type="file" accept="image/*" onChange={handleImage} style={{ display:"none" }} />
+                      <input type="file" accept="image/*" onChange={handleImage} style={{ display: "none" }} />
                       ✎ Change
                     </label>
                     <button type="button" className="image-remove-btn" onClick={removeImage}>
@@ -142,76 +140,102 @@ function CreateEvent() {
                   </div>
                   <div className="image-preview-name">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect x="3" y="3" width="18" height="18" rx="3"/>
+                      <rect x="3" y="3" width="18" height="18" rx="3" />
                     </svg>
-                    {image?.name} &nbsp;·&nbsp; {(image?.size / 1024).toFixed(0)} KB
+                    {image?.name} &nbsp;·&nbsp; {image ? (image.size / 1024).toFixed(0) : 0} KB
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Title */}
             <div className="field-group form-full">
               <label className="field-label">Event Title *</label>
-              <input className="field-input" type="text" name="title"
+              <input
+                className="field-input"
+                type="text"
+                name="title"
                 placeholder="e.g. AI & Machine Learning Workshop"
-                value={form.title} onChange={handleChange} required />
+                value={form.title}
+                onChange={handleChange}
+                required
+              />
             </div>
 
-            {/* Category + Date */}
             <div className="field-group">
               <label className="field-label">Category *</label>
-              <div style={{ position:"relative" }}>
+              <div style={{ position: "relative" }}>
                 <select className="field-select" name="category" value={form.category} onChange={handleChange}>
-                  {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
                 </select>
-                <svg style={{ position:"absolute", right:14, top:"50%", transform:"translateY(-50%)", pointerEvents:"none", color:"var(--text-muted)" }}
-                  width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <path d="M6 9l6 6 6-6"/>
+                <svg
+                  style={{ position: "absolute", right: 14, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "var(--text-muted)" }}
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.5"
+                >
+                  <path d="M6 9l6 6 6-6" />
                 </svg>
               </div>
             </div>
 
             <div className="field-group">
               <label className="field-label">Event Date *</label>
-              <input className="field-input" type="date" name="event_date"
-                value={form.event_date} onChange={handleChange} required />
+              <input
+                className="field-input"
+                type="date"
+                name="event_date"
+                value={form.event_date}
+                onChange={handleChange}
+                required
+              />
             </div>
 
-            {/* Location */}
             <div className="field-group form-full">
               <label className="field-label">Location</label>
-              <input className="field-input" type="text" name="location"
+              <input
+                className="field-input"
+                type="text"
+                name="location"
                 placeholder="e.g. Computer Science Building, Room 301"
-                value={form.location} onChange={handleChange} />
+                value={form.location}
+                onChange={handleChange}
+              />
             </div>
 
-            {/* Description */}
             <div className="field-group form-full">
               <label className="field-label">Description *</label>
-              <textarea className="field-textarea" name="description"
+              <textarea
+                className="field-textarea"
+                name="description"
                 placeholder="Describe your event — what will students learn, experience, or gain?"
-                value={form.description} onChange={handleChange} required
-                style={{ minHeight: 130 }} />
+                value={form.description}
+                onChange={handleChange}
+                required
+                style={{ minHeight: 130 }}
+              />
             </div>
-
           </div>
 
-          {/* Live Preview Strip */}
           {form.title && (
             <div className="create-preview">
               <div className="preview-label">Preview</div>
               <div className="preview-strip">
-                {imagePreview
-                  ? <img src={imagePreview} alt="" className="preview-thumb" />
-                  : <div className="preview-initial">{form.title.charAt(0)}</div>
-                }
+                {imagePreview ? (
+                  <img src={imagePreview} alt="" className="preview-thumb" />
+                ) : (
+                  <div className="preview-initial">{form.title.charAt(0)}</div>
+                )}
                 <div>
                   <div className="preview-title">{form.title}</div>
                   <div className="preview-meta">
                     {form.category}&nbsp;·&nbsp;
                     {form.event_date
-                      ? new Date(form.event_date).toLocaleDateString("en-IN", { day:"2-digit", month:"short", year:"numeric" })
+                      ? new Date(form.event_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                       : "Date TBD"}
                     {form.location && <>&nbsp;·&nbsp;{form.location}</>}
                   </div>
@@ -220,16 +244,19 @@ function CreateEvent() {
             </div>
           )}
 
-          {/* Actions */}
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={() => navigate("/faculty/my-events")}>
               Cancel
             </button>
             <button type="submit" className="btn-primary" disabled={loading}>
-              {loading
-                ? <span style={{ display:"flex", alignItems:"center", gap:8 }}><span className="btn-spinner-dark" />Publishing...</span>
-                : "Publish Event"
-              }
+              {loading ? (
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span className="btn-spinner-dark" />
+                  Publishing...
+                </span>
+              ) : (
+                "Publish Event"
+              )}
             </button>
           </div>
         </form>

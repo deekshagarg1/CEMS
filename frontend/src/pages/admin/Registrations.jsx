@@ -1,50 +1,59 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import api, { getToken, getRole } from "../../services/api";
 import "../../assets/css/pages.css";
 
-const getToken = () => localStorage.getItem("token");
-const getRole  = () => localStorage.getItem("role");
-const authHeaders = () => ({ headers: { Authorization: `Bearer ${getToken()}` } });
-
-const formatDate = (d) => d ? new Date(d).toLocaleDateString("en-IN", {
-  day: "2-digit", month: "short", year: "numeric"
-}) : "—";
-const formatDateTime = (d) => d ? new Date(d).toLocaleString("en-IN", {
-  day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
-}) : "—";
+const formatDate = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+const formatDateTime = (d) =>
+  d
+    ? new Date(d).toLocaleString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
 
 function Registrations() {
   const navigate = useNavigate();
   const role = getRole();
 
   const [registrations, setRegistrations] = useState([]);
-  const [filtered, setFiltered] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterEvent, setFilterEvent] = useState("All");
   const [eventList, setEventList] = useState([]);
 
   useEffect(() => {
-    // if (!getToken() || role !== "admin") { navigate("/login"); return; }
-      if (!getToken()) { navigate("/login"); return; }
+    if (!getToken() || role !== "admin") {
+      navigate("/login");
+      return;
+    }
 
-    axios.get("http://localhost:5000/api/events/all-registrations", authHeaders())
+    api
+      .get("/events/all-registrations")
       .then((res) => {
         setRegistrations(res.data);
-        setFiltered(res.data);
-        // Unique event titles for filter
         const events = [...new Set(res.data.map((r) => r.event_title))].filter(Boolean);
         setEventList(events);
       })
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, []);
+  }, [navigate, role]);
 
-  // Search + filter
-  useEffect(() => {
+  const filtered = useMemo(() => {
     let result = registrations;
-    if (filterEvent !== "All") result = result.filter((r) => r.event_title === filterEvent);
+    if (filterEvent !== "All") {
+      result = result.filter((r) => r.event_title === filterEvent);
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       result = result.filter(
@@ -56,34 +65,32 @@ function Registrations() {
           r.course?.toLowerCase().includes(q)
       );
     }
-    setFiltered(result);
+    return result;
   }, [search, filterEvent, registrations]);
 
-  // Stats
   const uniqueStudents = new Set(registrations.map((r) => r.student_id)).size;
-  const uniqueEvents   = new Set(registrations.map((r) => r.event_id)).size;
+  const uniqueEvents = new Set(registrations.map((r) => r.event_id)).size;
 
-  if (role !== "admin") return (
-    <div className="page-wrapper">
-      <div className="empty-state">
-        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-        </svg>
-        <h3>Access Denied</h3>
-        <p>Only admins can view this page.</p>
+  if (role !== "admin")
+    return (
+      <div className="page-wrapper">
+        <div className="empty-state">
+          <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+          <h3>Access Denied</h3>
+          <p>Only admins can view this page.</p>
+        </div>
       </div>
-    </div>
-  );
+    );
 
   return (
     <div className="page-wrapper">
-      {/* HEADER */}
       <div className="page-title-block">
         <h1 className="page-title">Event Registrations</h1>
         <p className="page-subtitle">All student registrations across every event</p>
       </div>
 
-      {/* STATS */}
       {!loading && (
         <div className="stats-row">
           <div className="stat-card">
@@ -105,12 +112,11 @@ function Registrations() {
         </div>
       )}
 
-      {/* CONTROLS */}
       <div className="reg-controls">
-        {/* Search */}
         <div className="search-box-admin">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
+            <circle cx="11" cy="11" r="8" />
+            <path d="M21 21l-4.35-4.35" />
           </svg>
           <input
             type="text"
@@ -121,7 +127,6 @@ function Registrations() {
           {search && <button className="clear-btn" onClick={() => setSearch("")}>✕</button>}
         </div>
 
-        {/* Event filter */}
         <div style={{ position: "relative", minWidth: 220 }}>
           <select
             className="field-select"
@@ -130,44 +135,70 @@ function Registrations() {
             style={{ paddingRight: 36 }}
           >
             <option value="All">All Events</option>
-            {eventList.map((e) => <option key={e} value={e}>{e}</option>)}
+            {eventList.map((e) => (
+              <option key={e} value={e}>{e}</option>
+            ))}
           </select>
-          <svg style={{ position:"absolute", right:12, top:"50%", transform:"translateY(-50%)", pointerEvents:"none", color:"var(--text-muted)" }}
-            width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <path d="M6 9l6 6 6-6"/>
+          <svg
+            style={{ position: "absolute", right: 12, top: "50%", transform: "translateY(-50%)", pointerEvents: "none", color: "var(--text-muted)" }}
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+          >
+            <path d="M6 9l6 6 6-6" />
           </svg>
         </div>
 
-        {/* Export hint */}
-        <button className="btn-secondary" style={{ whiteSpace:"nowrap" }}
+        <button
+          className="btn-secondary"
+          style={{ whiteSpace: "nowrap" }}
           onClick={() => {
             const csv = [
-              ["#","Student","Email","Enrollment","Course","Semester","Event","Date","Location","Registered On"],
-              ...filtered.map((r,i) => [
-                i+1, r.student_name, r.student_email, r.enrollment_no,
-                r.course, r.semester, r.event_title,
-                formatDate(r.event_date), r.location || "", formatDateTime(r.registered_at)
-              ])
-            ].map(row => row.join(",")).join("\n");
-            const blob = new Blob([csv], { type:"text/csv" });
+              ["#", "Student", "Email", "Enrollment", "Course", "Semester", "Event", "Date", "Location", "Registered On"],
+              ...filtered.map((r, i) => [
+                i + 1,
+                r.student_name,
+                r.student_email,
+                r.enrollment_no,
+                r.course,
+                r.semester,
+                r.event_title,
+                formatDate(r.event_date),
+                r.location || "",
+                formatDateTime(r.registered_at),
+              ]),
+            ]
+              .map((row) => row.join(","))
+              .join("\n");
+            const blob = new Blob([csv], { type: "text/csv" });
             const a = document.createElement("a");
             a.href = URL.createObjectURL(blob);
             a.download = "registrations.csv";
             a.click();
-          }}>
+          }}
+        >
           ↓ Export CSV
         </button>
       </div>
 
-      {/* TABLE */}
       {loading ? (
-        <div className="content-card"><div className="loading-state"><div className="spinner" /><p>Loading registrations...</p></div></div>
+        <div className="content-card">
+          <div className="loading-state">
+            <div className="spinner" />
+            <p>Loading registrations...</p>
+          </div>
+        </div>
       ) : filtered.length === 0 ? (
         <div className="content-card">
           <div className="empty-state">
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/>
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
             <h3>No registrations found</h3>
             <p>Try adjusting your search or filter</p>

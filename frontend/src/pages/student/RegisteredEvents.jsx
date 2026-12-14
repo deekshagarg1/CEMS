@@ -1,68 +1,87 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import axios from "axios";
-// import "./pages.css";
+import api, { getToken, isPastEvent } from "../../services/api";
 import "../../assets/css/pages.css";
 
-const getToken = () => localStorage.getItem("token");
-const authHeaders = () => ({ headers: { Authorization: `Bearer ${getToken()}` } });
+const formatDate = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "TBD";
 
-const formatDate = (d) => d ? new Date(d).toLocaleDateString("en-IN", {
-  day: "2-digit", month: "short", year: "numeric"
-}) : "TBD";
-
-const formatDateTime = (d) => d ? new Date(d).toLocaleDateString("en-IN", {
-  day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
-}) : "";
+const formatDateTime = (d) =>
+  d
+    ? new Date(d).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
 
 const CATEGORY_COLORS = {
-  Workshop:    { bg: "#dbeafe", color: "#1d4ed8" },
-  Cultural:    { bg: "#fce7f3", color: "#9d174d" },
+  Workshop: { bg: "#dbeafe", color: "#1d4ed8" },
+  Cultural: { bg: "#fce7f3", color: "#9d174d" },
   Competition: { bg: "#dcfce7", color: "#15803d" },
-  Career:      { bg: "#ffedd5", color: "#c2410c" },
-  Seminar:     { bg: "#f3e8ff", color: "#7e22ce" },
-  Other:       { bg: "#f1f5f9", color: "#475569" },
+  Career: { bg: "#ffedd5", color: "#c2410c" },
+  Seminar: { bg: "#f3e8ff", color: "#7e22ce" },
+  Other: { bg: "#f1f5f9", color: "#475569" },
 };
 
 function RegisteredEvents() {
   const navigate = useNavigate();
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [view, setView] = useState("grid"); // grid | table
 
   useEffect(() => {
-    if (!getToken()) { navigate("/login"); return; }
-    axios.get("http://localhost:5000/api/events/my-registrations", authHeaders())
+    if (!getToken()) {
+      navigate("/login");
+      return;
+    }
+    api
+      .get("/events/my-registrations")
       .then((res) => setEvents(res.data))
-      .catch((err) => console.error(err))
+      .catch((err) => setError(err.response?.data?.message || "Failed to load registrations"))
       .finally(() => setLoading(false));
-  }, []);
+  }, [navigate]);
 
-  const upcoming = events.filter((e) => new Date(e.event_date) >= new Date());
-  const past = events.filter((e) => new Date(e.event_date) < new Date());
+  const upcoming = events.filter((e) => !isPastEvent(e.event_date));
+  const past = events.filter((e) => isPastEvent(e.event_date));
 
   return (
     <div className="page-wrapper">
-      {/* HEADER */}
       <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: 32, flexWrap: "wrap", gap: 16 }}>
         <div className="page-title-block" style={{ marginBottom: 0 }}>
           <h1 className="page-title">Registered Events</h1>
           <p className="page-subtitle">All events you have signed up for</p>
         </div>
-        {/* View toggle */}
         <div className="view-toggle">
           <button className={`vt-btn ${view === "grid" ? "active" : ""}`} onClick={() => setView("grid")}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <rect x="14" y="14" width="7" height="7" rx="1" />
+            </svg>
             Grid
           </button>
           <button className={`vt-btn ${view === "table" ? "active" : ""}`} onClick={() => setView("table")}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M3 6h18M3 12h18M3 18h18" />
+            </svg>
             List
           </button>
         </div>
       </div>
 
-      {/* STATS */}
+      {error && <div className="alert alert-error">{error}</div>}
+
       {!loading && (
         <div className="stats-row">
           <div className="stat-card">
@@ -81,12 +100,19 @@ function RegisteredEvents() {
       )}
 
       {loading ? (
-        <div className="content-card"><div className="loading-state"><div className="spinner" /><p>Loading your events...</p></div></div>
+        <div className="content-card">
+          <div className="loading-state">
+            <div className="spinner" />
+            <p>Loading your events...</p>
+          </div>
+        </div>
       ) : events.length === 0 ? (
         <div className="content-card">
           <div className="empty-state">
             <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5">
-              <rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="M8 14h.01M12 14h.01M16 14h.01"/>
+              <rect x="3" y="4" width="18" height="18" rx="2" />
+              <path d="M16 2v4M8 2v4M3 10h18" />
+              <path d="M8 14h.01M12 14h.01M16 14h.01" />
             </svg>
             <h3>No registrations yet</h3>
             <p>Browse events and register to see them here</p>
@@ -104,7 +130,9 @@ function RegisteredEvents() {
                 <span className="badge badge-blue">{upcoming.length}</span>
               </div>
               <div className="reg-grid">
-                {upcoming.map((e, i) => <RegCard key={e.event_id} event={e} index={i} navigate={navigate} />)}
+                {upcoming.map((e, i) => (
+                  <RegCard key={e.event_id} event={e} index={i} navigate={navigate} />
+                ))}
               </div>
             </div>
           )}
@@ -115,7 +143,9 @@ function RegisteredEvents() {
                 <span className="badge badge-gray">{past.length}</span>
               </div>
               <div className="reg-grid">
-                {past.map((e, i) => <RegCard key={e.event_id} event={e} index={i} navigate={navigate} past />)}
+                {past.map((e, i) => (
+                  <RegCard key={e.event_id} event={e} index={i} navigate={navigate} past />
+                ))}
               </div>
             </div>
           )}
@@ -137,7 +167,7 @@ function RegisteredEvents() {
               </thead>
               <tbody>
                 {events.map((e, i) => {
-                  const isPast = new Date(e.event_date) < new Date();
+                  const isPast = isPastEvent(e.event_date);
                   return (
                     <tr key={e.event_id} style={{ cursor: "pointer" }} onClick={() => navigate(`/events/${e.event_id}`)}>
                       <td style={{ color: "var(--text-muted)", fontWeight: 600 }}>{i + 1}</td>
@@ -147,11 +177,18 @@ function RegisteredEvents() {
                       </td>
                       <td>
                         {e.category && (
-                          <span style={{
-                            background: (CATEGORY_COLORS[e.category] || CATEGORY_COLORS.Other).bg,
-                            color: (CATEGORY_COLORS[e.category] || CATEGORY_COLORS.Other).color,
-                            padding: "3px 10px", borderRadius: 20, fontSize: "0.78rem", fontWeight: 700
-                          }}>{e.category}</span>
+                          <span
+                            style={{
+                              background: (CATEGORY_COLORS[e.category] || CATEGORY_COLORS.Other).bg,
+                              color: (CATEGORY_COLORS[e.category] || CATEGORY_COLORS.Other).color,
+                              padding: "3px 10px",
+                              borderRadius: 20,
+                              fontSize: "0.78rem",
+                              fontWeight: 700,
+                            }}
+                          >
+                            {e.category}
+                          </span>
                         )}
                       </td>
                       <td>{formatDate(e.event_date)}</td>
@@ -177,17 +214,18 @@ function RegisteredEvents() {
 }
 
 function RegCard({ event, index, navigate, past }) {
-  const catStyle = (CATEGORY_COLORS[event.category] || CATEGORY_COLORS.Other);
+  const catStyle = CATEGORY_COLORS[event.category] || CATEGORY_COLORS.Other;
   return (
     <div
       className={`reg-card ${past ? "reg-card-past" : ""}`}
       style={{ animationDelay: `${index * 0.06}s`, cursor: "pointer" }}
       onClick={() => navigate(`/events/${event.event_id}`)}
     >
-
-
       <div className="reg-card-top">
-        <div className="reg-card-initial" style={{ background: past ? "var(--border)" : "linear-gradient(135deg, var(--blue), var(--blue-dark))" }}>
+        <div
+          className="reg-card-initial"
+          style={{ background: past ? "var(--border)" : "linear-gradient(135deg, var(--blue), var(--blue-dark))" }}
+        >
           {event.title?.charAt(0)}
         </div>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -202,26 +240,30 @@ function RegCard({ event, index, navigate, past }) {
       </div>
       <h3 className="reg-card-title">{event.title}</h3>
       <div className="reg-card-meta">
-        <span>📅 {new Date(event.event_date).toLocaleDateString("en-IN", { day:"2-digit", month:"short", year:"numeric" })}</span>
+        <span>📅 {new Date(event.event_date).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</span>
         {event.location && <span>📍 {event.location}</span>}
       </div>
-{/* ----------------------------- */}
- <button
+      <button
         style={{
-          marginTop: 12, width:"100%", padding:"8px",
-          background:"linear-gradient(135deg, #1d3a8a, #2563eb)",
-          color:"#fff", border:"none", borderRadius:8,
-          fontFamily:"var(--font-body)", fontSize:"0.85rem",
-          fontWeight:600, cursor:"pointer"
+          marginTop: 12,
+          width: "100%",
+          padding: "8px",
+          background: "linear-gradient(135deg, #1d3a8a, #2563eb)",
+          color: "#fff",
+          border: "none",
+          borderRadius: 8,
+          fontFamily: "var(--font-body)",
+          fontSize: "0.85rem",
+          fontWeight: 600,
+          cursor: "pointer",
         }}
         onClick={(e) => {
-          e.stopPropagation(); // card click se alag
+          e.stopPropagation();
           navigate(`/certificate/${event.event_id}`);
         }}
       >
         🎓 Get Certificate
       </button>
-{/* --------------------- */}
     </div>
   );
 }

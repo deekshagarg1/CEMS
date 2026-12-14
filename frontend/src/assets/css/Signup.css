@@ -37,13 +37,17 @@
 .auth-logo-icon {
   width: 58px;
   height: 58px;
-  /* background: var(--blue); */
-    background: url(D:\newCEMS\frontend\public\mits_logo.png);
   border-radius: 16px;
   display: flex;
   align-items: center;
   justify-content: center;
   transition: background var(--transition);
+}
+
+.auth-logo-icon img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
 }
 
 /* Headings */
